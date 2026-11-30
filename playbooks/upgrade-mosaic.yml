@@ -192,6 +192,16 @@
         migration_version: 1.0.8
         version_file: /opt/mosaic/mosaic-stack.version
 
+- name: Install the iroh gateway
+  hosts: localhost
+
+  tasks:
+    - name: Install the iroh gateway
+      ansible.builtin.include_tasks: ../tasks/1.0.9/playbook.yaml
+      vars:
+        migration_version: 1.0.9
+        version_file: /opt/mosaic/mosaic-stack.version
+
 - name: Update packages to latest
   hosts: localhost
 
@@ -216,6 +226,9 @@
         - package: nebula
           service: nebula.service
 
+        - package: mosaic-iroh-gateway
+          service: mosaic-iroh-gateway@testnet.service
+
       devnet:
         - package: mosaic-announcer
           service: mosaic-announcer-devnet.service
@@ -235,6 +248,9 @@
         - package: nebula
           service: nebula.service
 
+        - package: mosaic-iroh-gateway
+          service: mosaic-iroh-gateway@devnet.service
+
       mainnet:
         - package: mosaic-announcer
           service: mosaic-announcer-mainnet.service
@@ -253,6 +269,9 @@
 
         - package: nebula
           service: nebula.service
+
+        - package: mosaic-iroh-gateway
+          service: mosaic-iroh-gateway@mainnet.service
 
   tasks:
     - name: Read file using shell

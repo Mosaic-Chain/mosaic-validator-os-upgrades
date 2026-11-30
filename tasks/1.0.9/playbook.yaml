@@ -1,0 +1,47 @@
+- name: Skip if migration already completed
+  ansible.builtin.meta: end_play
+  when: lookup('ansible.builtin.file', version_file) is version(migration_version, '>=')
+
+# Installs the iroh gateway on nodes set up before the setup CLI installed it;
+# "Update packages to latest" keeps it up to date from then on. The gateway
+# takes its identity from the network's node key in /opt/mosaic/secrets, and
+# its instance is named after the network (see the mosaic-iroh-gateway README).
+#
+# Release this to a network's branch only after mosaic-iroh-gateway is in that
+# network's apt repository. Until then the install fails, which stops the run
+# before the version counter moves past this migration.
+- name: Read the active network
+  ansible.builtin.command: cat /opt/mosaic/artifacts/active-network.env
+  register: active_network_env
+  changed_when: false
+
+- name: Set the active network
+  ansible.builtin.set_fact:
+    network: "{{ active_network_env.stdout | trim }}"
+
+- name: Update APT cache
+  ansible.builtin.apt:
+    update_cache: true
+  register: apt_result
+  retries: 5
+  delay: 10
+  until: apt_result is succeeded
+
+- name: Install the iroh gateway
+  ansible.builtin.apt:
+    name: mosaic-iroh-gateway
+    state: present
+
+# The package's postinst already enables the instance when the node key is
+# there; this makes sure it is, and fails loudly if it cannot start.
+- name: Enable and start the iroh gateway
+  ansible.builtin.systemd_service:
+    name: "mosaic-iroh-gateway@{{ network }}.service"
+    enabled: true
+    state: started
+
+- name: Set version counter to {{ migration_version }}
+  ansible.builtin.copy:
+    dest: "{{ version_file }}"
+    content: "{{ migration_version }}"
+    mode: "0644"
