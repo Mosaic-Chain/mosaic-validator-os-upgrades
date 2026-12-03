@@ -1,0 +1,72 @@
+- name: Skip if migration already completed
+  ansible.builtin.meta: end_play
+  when: lookup('ansible.builtin.file', version_file) is version(migration_version, '>=')
+
+# Replaces the old indexer package with the refactored one. The service keeps
+# its name and every argument it had; only the package and executable change.
+# The legacy public schema is deliberately left in place on validator nodes so
+# the old indexer can be restarted if the new one has to be rolled back.
+- name: Read the active network
+  ansible.builtin.command: cat /opt/mosaic/artifacts/active-network.env
+  register: active_network_env
+  changed_when: false
+
+- name: Set the active network
+  ansible.builtin.set_fact:
+    network: "{{ active_network_env.stdout | trim }}"
+
+- name: Skip outside testnet
+  ansible.builtin.meta: end_play
+  when: network != "testnet"
+
+- name: Update APT cache
+  ansible.builtin.apt:
+    update_cache: true
+  register: apt_result
+  retries: 5
+  delay: 10
+  until: apt_result is succeeded
+
+- name: Install the new indexer
+  ansible.builtin.apt:
+    name: mosaic-indexer
+    state: present
+
+- name: Point the indexer unit at the new executable
+  ansible.builtin.replace:
+    path: "/etc/systemd/system/mosaic-indexer-{{ network }}.service"
+    regexp: '^ExecStart=(?:/usr/bin/)?mosaic-pro-indexer\b'
+    replace: 'ExecStart=mosaic-indexer'
+    backup: true
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Enable and restart the indexer
+  ansible.builtin.systemd_service:
+    name: "mosaic-indexer-{{ network }}.service"
+    enabled: true
+    state: restarted
+  register: indexer_service
+  until: indexer_service is succeeded
+  retries: 10
+  delay: 10
+
+- name: Wait for the indexer API
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 8080
+    timeout: 120
+
+- name: Remove the old indexer package
+  ansible.builtin.apt:
+    name: mosaic-pro-indexer
+    state: absent
+    purge: true
+
+- name: Set version counter to {{ migration_version }}
+  ansible.builtin.copy:
+    dest: "{{ version_file }}"
+    content: "{{ migration_version }}"
+    mode: "0644"

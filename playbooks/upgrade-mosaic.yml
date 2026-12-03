@@ -202,6 +202,16 @@
         migration_version: 1.0.9
         version_file: /opt/mosaic/mosaic-stack.version
 
+- name: Replace the old indexer with the refactored one
+  hosts: localhost
+
+  tasks:
+    - name: Replace the old indexer with the refactored one
+      ansible.builtin.include_tasks: ../tasks/1.0.10/playbook.yaml
+      vars:
+        migration_version: 1.0.10
+        version_file: /opt/mosaic/mosaic-stack.version
+
 - name: Update packages to latest
   hosts: localhost
 
@@ -217,7 +227,7 @@
         - package: mosaic-testnet-solo
           service: mosaic-chain-testnet.service
 
-        - package: mosaic-pro-indexer
+        - package: mosaic-indexer
           service: mosaic-indexer-testnet.service
 
         - package: mosaic-nebula
